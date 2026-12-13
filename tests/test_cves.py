@@ -49,3 +49,10 @@ def test_sin_version_o_sin_cpe_no_consulta(monkeypatch, tmp_path):
     r = cves.enriquecer({"A": None, "B": "1.0"}, reglas)
     assert llamadas == []
     assert r["A"]["nota"] and r["B"]["nota"]
+
+
+def test_version_imprecisa_no_consulta(monkeypatch, tmp_path):
+    llamadas = _preparar(monkeypatch, tmp_path, Resp(200))
+    r = cves.enriquecer({"Drupal": "11"}, {"Drupal": {"cpe": "cpe:2.3:a:drupal:drupal"}})
+    assert llamadas == []
+    assert "imprecisa" in r["Drupal"]["nota"]

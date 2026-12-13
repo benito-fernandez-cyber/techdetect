@@ -12,6 +12,7 @@ import requests
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 CACHE_PATH = Path(__file__).with_name("cache_cves.json")
 CACHE_TTL = 24 * 3600
+MIN_COMPONENTES = 2  # una version como '11' es demasiado imprecisa y da falsos positivos
 _ultima_llamada = 0.0
 
 
@@ -100,6 +101,8 @@ def enriquecer(encontradas, reglas, api_key=None, progreso=None):
             info["nota"] = "version no detectada: no se puede cruzar con CVEs"
         elif not cpe:
             info["nota"] = "sin CPE en las reglas: no se consulta NVD"
+        elif len(ver.split(".")) < MIN_COMPONENTES:
+            info["nota"] = f"version demasiado imprecisa ('{ver}'): la NVD daria falsos positivos"
         else:
             if progreso:
                 progreso(f"Consultando NVD: {tec} {ver} ...")
@@ -112,8 +115,8 @@ def enriquecer(encontradas, reglas, api_key=None, progreso=None):
     return salida
 
 
-def formatear(resultado, max_cves=5):
-    """Texto legible del resultado de enriquecer()."""
+def formatear(resultado, max_cves=None):
+    """Texto legible del resultado de enriquecer(). Si max_cves es None, muestra todos."""
     lineas = []
     for tec, i in resultado.items():
         lineas.append(f"{tec}" + (f" {i['version']}" if i["version"] else ""))
@@ -122,7 +125,11 @@ def formatear(resultado, max_cves=5):
         elif i["total"] == 0:
             lineas.append("    Sin CVEs registrados para esta version.")
         elif i["total"]:
-            lineas.append(f"    {i['total']} CVEs. Los {min(max_cves, i['total'])} mas graves:")
-            for c in i["cves"][:max_cves]:
-                lineas.append(f"    - {c['id']}  {c['score']} {c['severidad']}  {c['resumen'][:80]}...")
+            lista = i["cves"] if max_cves is None else i["cves"][:max_cves]
+            if max_cves is None or i["total"] <= max_cves:
+                lineas.append(f"    {i['total']} CVEs encontrados (ordenados por gravedad):")
+            else:
+                lineas.append(f"    {i['total']} CVEs. Los {max_cves} mas graves:")
+            for c in lista:
+                lineas.append(f"    - {c['id']}  {c['score']} {c['severidad']}  {c['resumen']}")
     return "\n".join(lineas)
