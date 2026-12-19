@@ -9,7 +9,7 @@
 
 > **Aviso legal y uso responsable:** Esta herramienta está diseñada para auditoría defensiva, aprendizaje en laboratorios (Blue Team / SOC) y evaluaciones autorizadas. Úsala únicamente en infraestructuras propias o con permiso explícito por escrito.
 > 
-<img width="775" height="705" alt="Captura de pantalla 2026-12-19 141937" src="https://github.com/user-attachments/assets/b5e0ce06-0c29-4b8f-91e4-502ec2fdaa07" />
+<img width="775" height="705" alt="doc-capturasgui" src="https://github.com/user-attachments/assets/b5e0ce06-0c29-4b8f-91e4-502ec2fdaa07" />
 
 ---
 
@@ -112,7 +112,7 @@ Haz clic en Exportar Informe Completo (.md) para guardar el reporte con marca de
 Mapa de activos interactivo (Grafo)
 Distribución por categorías: Objetivo al centro, puertos a la izquierda, datos OSINT/SO arriba, tecnologías en arco inferior y CVEs en rejilla para evitar colapsos en objetivos con muchos servicios.
 
-<img width="1913" height="870" alt="Captura de pantalla 2026-12-19 142014" src="https://github.com/user-attachments/assets/d9a49cc3-95f1-4d28-b46c-7ad1e73b0955" />
+<img width="1913" height="870" alt="doc-capturasgrafo" src="https://github.com/user-attachments/assets/d9a49cc3-95f1-4d28-b46c-7ad1e73b0955" />
 
 Controles en cabecera:
 
