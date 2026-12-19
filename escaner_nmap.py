@@ -1,16 +1,18 @@
 """TechDetect - Modulo ampliado de escaneo activo con Nmap.
-Soporta distintos perfiles (Top 100, Top 1000 + scripts NSE + SO, o Todos los puertos).
+Incluye soporte automatico IPv4/IPv6, deteccion de SO (-O), versiones de
+servicios (-sV) y reporte de puertos abiertos y filtrados.
 Requiere Nmap instalado en el sistema. Usar solo con autorizacion explicita."""
 import shutil
+import socket
 import subprocess
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
 
 PERFILES_NMAP = {
-    "Rapido (Top 100 puertos)": {
-        "flags": ["-Pn", "-sV", "--version-light", "--top-ports", "100", "-T4"],
-        "timeout": 90,
+    "Comunes (Top 100 + Versiones + SO)": {
+        "flags": ["-Pn", "-sV", "-O", "--osscan-guess", "--top-ports", "100", "-T4"],
+        "timeout": 120,
     },
     "Estandar (Top 1000 + Scripts NSE + SO)": {
         "flags": ["-Pn", "-sV", "-sC", "-O", "--osscan-guess", "--top-ports", "1000", "-T4"],
@@ -32,7 +34,20 @@ def extraer_host(url):
     return parsed.hostname or url
 
 
-def ejecutar_nmap(url, perfil="Estandar (Top 1000 + Scripts NSE + SO)"):
+def _es_solo_ipv6(host):
+    """Comprueba si el host solo tiene registro IPv6 (AAAA) y no IPv4 (A)."""
+    try:
+        socket.getaddrinfo(host, None, socket.AF_INET)
+        return False
+    except socket.gaierror:
+        try:
+            socket.getaddrinfo(host, None, socket.AF_INET6)
+            return True
+        except socket.gaierror:
+            return False
+
+
+def ejecutar_nmap(url, perfil="Comunes (Top 100 + Versiones + SO)"):
     """Ejecuta Nmap segun el perfil elegido y devuelve el resultado estructurado."""
     if not shutil.which("nmap"):
         return (
@@ -40,11 +55,13 @@ def ejecutar_nmap(url, perfil="Estandar (Top 1000 + Scripts NSE + SO)"):
             "[No disponible: Nmap no esta instalado o 'nmap.exe' no esta en el PATH de Windows.]"
         )
 
-    config = PERFILES_NMAP.get(perfil, PERFILES_NMAP["Rapido (Top 100 puertos)"])
+    config = PERFILES_NMAP.get(perfil, PERFILES_NMAP["Comunes (Top 100 + Versiones + SO)"])
     host = extraer_host(url)
+    flags_ip = ["-6"] if _es_solo_ipv6(host) else []
 
     comando = (
         ["nmap"]
+        + flags_ip
         + config["flags"]
         + ["--dns-servers", "8.8.8.8,1.1.1.1", "-oX", "-", host]
     )
@@ -59,7 +76,7 @@ def ejecutar_nmap(url, perfil="Estandar (Top 1000 + Scripts NSE + SO)"):
             creationflags=creationflags,
         )
     except subprocess.TimeoutExpired:
-        return f"--- Escaneo Nmap ({host}) ---\n[Tiempo de espera agotado ({config['timeout']}s). Prueba un perfil mas rapido.]"
+        return f"--- Escaneo Nmap ({host}) ---\n[Tiempo de espera agotado ({config['timeout']}s).]"
     except Exception as e:
         return f"--- Escaneo Nmap ({host}) ---\n[Error ejecutando Nmap: {e}]"
 
@@ -78,19 +95,22 @@ def _parsear_xml(xml_texto, host, perfil):
 
     lineas = [f"--- Escaneo Activo Nmap ({host}) | Perfil: {perfil} ---"]
 
-    # 1. Deteccion de Sistema Operativo (si se ejecuto con -O)
+    # 1. Deteccion de Sistema Operativo (-O)
     os_matches = root.findall(".//osmatch")
     if os_matches:
         mejor_os = os_matches[0]
         nombre_os = mejor_os.get("name", "Desconocido")
         precision = mejor_os.get("accuracy", "?")
         lineas.append(f"  Sistema Operativo estimado: {nombre_os} (precision: {precision}%)")
+    else:
+        lineas.append("  Sistema Operativo estimado: no determinado (requiere permisos de Administrador o puertos abiertos/cerrados visibles)")
 
-    # 2. Puertos, servicios y salida de scripts NSE
-    puertos_abiertos = []
+    # 2. Puertos (OPEN y FILTERED), versiones de servicios y scripts NSE
+    puertos_encontrados = []
     for port in root.findall(".//port"):
         state = port.find("state")
-        if state is None or state.get("state") != "open":
+        estado = state.get("state") if state is not None else ""
+        if estado not in ("open", "filtered"):
             continue
 
         num = port.get("portid", "?")
@@ -106,22 +126,20 @@ def _parsear_xml(xml_texto, host, perfil):
         else:
             info_srv = "desconocido"
 
-        puertos_abiertos.append(f"  - {num}/{proto}  ABIERTO  | {info_srv}")
+        puertos_encontrados.append(f"  - {num}/{proto}  {estado.upper()}  | {info_srv}")
 
-        # Capturar resultados relevantes de scripts NSE (-sC)
         for script in port.findall("script"):
             sid = script.get("id", "")
             salida_script = (script.get("output") or "").strip()
             if salida_script:
-                # Limpiamos saltos de linea excesivos para mantener legibilidad
                 resumen_script = " | ".join(l.strip() for l in salida_script.splitlines() if l.strip())
                 if len(resumen_script) > 220:
                     resumen_script = resumen_script[:217] + "..."
-                puertos_abiertos.append(f"      [NSE {sid}]: {resumen_script}")
+                puertos_encontrados.append(f"      [NSE {sid}]: {resumen_script}")
 
-    if not puertos_abiertos:
-        lineas.append("  No se detectaron puertos abiertos en el rango analizado (o estan filtrados).")
+    if not puertos_encontrados:
+        lineas.append("  No se detectaron puertos abiertos ni filtrados en el rango analizado.")
     else:
-        lineas.extend(puertos_abiertos)
+        lineas.extend(puertos_encontrados)
 
     return "\n".join(lineas)
